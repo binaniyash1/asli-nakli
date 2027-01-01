@@ -1,0 +1,24 @@
+{
+  "name": "Asli Nakli",
+  "short_name": "Asli Nakli",
+  "description": "The desi Undercover party game",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#161A4A",
+  "theme_color": "#161A4A",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
