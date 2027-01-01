@@ -109,6 +109,15 @@ const note = m => { problems.push(m); console.log('  PROBLEM:', m); };
       await check('end-' + s.round.winner);
       const sum = s.players.reduce((a, p) => a + p.played, 0); if (sum !== (round + 1) * s.round.n) note('rounds played not counted');
     }
+    { // analytics events queued by the page: names, and never more than two properties each
+      const ev = await page.evaluate(() => (window.vaq || []).filter(a => a[0] === 'event').map(a => ({ name: a[1].name, keys: Object.keys(a[1].data || {}), data: a[1].data || null })));
+      const counts = {}; ev.forEach(e => { counts[e.name] = (counts[e.name] || 0) + 1; if (e.keys.length > 2) note('event ' + e.name + ' has ' + e.keys.length + ' properties'); });
+      console.log('  events:', JSON.stringify(counts));
+      const names = ['Yash', 'Srijita', 'Maa', 'Papa', 'Krishnamurthy', 'Sweta'];
+      if (ev.some(e => names.some(n => JSON.stringify(e.data || '').includes(n)))) note('a player name leaked into an event');
+      for (const need of ['round_dealt', 'round_setup', 'round_categories', 'round_finished', 'round_in_sitting', 'player_out']) if (!counts[need]) note('missing event ' + need);
+      console.log('  sample:', JSON.stringify(ev.filter(e => ['round_setup', 'round_finished', 'player_out', 'round_in_sitting'].includes(e.name)).slice(-4).map(e => [e.name, e.data])));
+    }
     await tap('[data-act=scores]'); await settle(); await check('ranking');
     await tap('[data-act=back]'); await settle(); await tap('[data-act=setup]'); await settle(); await check('setup-after');
     // remove players down to three and make sure roles stay valid

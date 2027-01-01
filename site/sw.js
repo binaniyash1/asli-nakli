@@ -1,5 +1,5 @@
 /* Keeps the game playable without a connection. The page itself is always fetched fresh when online. */
-const CACHE = 'asli-nakli-1';
+const CACHE = 'asli-nakli-2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
@@ -7,6 +7,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const font = /(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (url.origin !== location.origin && !font) return;
+  if (url.origin === location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_vercel/'))) return;
   if (font) {
     e.respondWith(caches.open(CACHE).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { c.put(req, res.clone()); return res; }))));
     return;

@@ -50,7 +50,7 @@ im.quantize(96).save(out / "og.png", optimize=True)
               {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}, indent=2))
 
 (out / "sw.js").write_text("""/* Keeps the game playable without a connection. The page itself is always fetched fresh when online. */
-const CACHE = 'asli-nakli-1';
+const CACHE = 'asli-nakli-2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
@@ -58,6 +58,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const font = /(^|\\.)fonts\\.(googleapis|gstatic)\\.com$/.test(url.hostname);
   if (url.origin !== location.origin && !font) return;
+  if (url.origin === location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_vercel/'))) return;
   if (font) {
     e.respondWith(caches.open(CACHE).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { c.put(req, res.clone()); return res; }))));
     return;
@@ -75,5 +76,18 @@ self.addEventListener('fetch', e => {
         {"source": "/sw.js", "headers": [{"key": "Cache-Control", "value": "no-cache"}]},
         {"source": "/(.*)", "headers": [{"key": "X-Content-Type-Options", "value": "nosniff"}, {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"}]}
     ]}, indent=2))
+(out / "api").mkdir(exist_ok=True)
+(out / "api" / "geo.js").write_text("""// Returns the rough place of the visitor, worked out by Vercel from the connection. Nothing is stored here.
+const IN = {AN:'Andaman and Nicobar Islands',AP:'Andhra Pradesh',AR:'Arunachal Pradesh',AS:'Assam',BR:'Bihar',CH:'Chandigarh',CT:'Chhattisgarh',CG:'Chhattisgarh',DH:'Dadra and Nagar Haveli and Daman and Diu',DN:'Dadra and Nagar Haveli and Daman and Diu',DD:'Dadra and Nagar Haveli and Daman and Diu',DL:'Delhi',GA:'Goa',GJ:'Gujarat',HR:'Haryana',HP:'Himachal Pradesh',JK:'Jammu and Kashmir',JH:'Jharkhand',KA:'Karnataka',KL:'Kerala',LA:'Ladakh',LD:'Lakshadweep',MP:'Madhya Pradesh',MH:'Maharashtra',MN:'Manipur',ML:'Meghalaya',MZ:'Mizoram',NL:'Nagaland',OR:'Odisha',OD:'Odisha',PY:'Puducherry',PB:'Punjab',RJ:'Rajasthan',SK:'Sikkim',TN:'Tamil Nadu',TG:'Telangana',TS:'Telangana',TR:'Tripura',UP:'Uttar Pradesh',UT:'Uttarakhand',UK:'Uttarakhand',WB:'West Bengal'};
+export function GET(request) {
+  const h = request.headers;
+  const country = h.get('x-vercel-ip-country') || '';
+  const code = h.get('x-vercel-ip-country-region') || '';
+  let city = '';
+  try { city = decodeURIComponent(h.get('x-vercel-ip-city') || ''); } catch (e) {}
+  const state = country === 'IN' && IN[code] ? IN[code] : code;
+  return new Response(JSON.stringify({ city, state, country }), { headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store' } });
+}
+""")
 (out / "robots.txt").write_text("User-agent: *\nAllow: /\n")
 print(sorted(p.name + ":" + str(p.stat().st_size) for p in out.iterdir()))

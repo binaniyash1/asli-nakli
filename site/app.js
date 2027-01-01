@@ -32,7 +32,19 @@ function nm(i){
 }
 const pick = a => a[Math.floor(Math.random() * a.length)];
 /* anonymous usage counts on the hosted site; does nothing anywhere else and never sends names or words */
-function track(name, data){ try{ if(typeof window.va === 'function') window.va('event', {name, data}); }catch(e){} }
+function track(name, data){ try{ if(typeof window.va === 'function') window.va('event', data ? {name, data} : {name}); }catch(e){} }
+let GEO = null;   /* rough city and state worked out by the host from the connection, never stored with an address */
+function findPlace(){
+  if(typeof window.va !== 'function' || typeof fetch !== 'function') return;
+  try{ const c = sessionStorage.getItem('an-geo'); if(c){ GEO = JSON.parse(c); return; } }catch(e){}
+  fetch('/api/geo').then(r=>r.ok ? r.json() : null).then(g=>{
+    if(!g) return;
+    GEO = {city:g.city || 'Unknown', state:g.state || 'Unknown'};
+    try{ sessionStorage.setItem('an-geo', JSON.stringify(GEO)); }catch(e){}
+    track('visit', GEO);
+  }).catch(()=>{});
+}
+function sittingRound(){ let n = 1; try{ n = (+sessionStorage.getItem('an-rounds') || 0) + 1; sessionStorage.setItem('an-rounds', String(n)); }catch(e){} return n; }
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
@@ -55,7 +67,7 @@ function pickPair(){
   const x = pick(other.length ? other : fresh);
   S.used.push(x.k); S.lastCat = x.c;
   const flip = Math.random() < .5;
-  return {civ:x.p[flip?1:0], imp:x.p[flip?0:1]};
+  return {civ:x.p[flip?1:0], imp:x.p[flip?0:1], cat:x.c};
 }
 
 /* ---------- saving ---------- */
@@ -100,7 +112,7 @@ function normalize(){
 }
 
 /* ---------- round logic ---------- */
-function startRound(){
+function startRound(reason){
   syncPlayers();
   const c = S.counts, n = total(), on = S.special;
   const roles = shuffle([...Array(c.civ).fill('c'), ...Array(c.imp).fill('i'), ...Array(c.white).fill('w')]);
@@ -114,10 +126,17 @@ function startRound(){
     if(on.duel) sp.duel = [take(), take()];
   }
   if(on.fool) sp.fool = take();
-  S.round = {n, roles, civ:w.civ, imp:w.imp, alive:Array(n).fill(true), dealIdx:0, mode:'deal', showIdx:0, order:[], picked:null, out:null, why:null, guess:null,
+  S.round = {n, roles, civ:w.civ, imp:w.imp, cat:w.cat, t0:Date.now(), alive:Array(n).fill(true), dealIdx:0, mode:'deal', showIdx:0, order:[], picked:null, out:null, why:null, guess:null,
     sp, memeNow:null, queue:[], log:[], firstOut:null, duelDone:null, revengeUsed:false, winner:null, gains:[], notes:[], guesser:null};
   S.screen = 'cover';
-  track('round_dealt', {players:n, level:S.level, imposters:c.imp, mrwhite:c.white, specials:SPECIALS.filter(s=>on[s[0]]).length});
+  if(reason !== 'reshuffle'){
+    const active = SPECIALS.filter(s=>on[s[0]] && (!s[3] || n >= s[3])).map(s=>s[0]);
+    const vis = visibleCats().filter(x=>S.cats.includes(x.id));
+    track('round_dealt', {players:n, level:S.level});
+    track('round_setup', {roles:c.civ + 'c-' + c.imp + 'i-' + c.white + 'w', specials:active.length ? active.join('+') : 'none'});
+    track('round_categories', {count:vis.length, ownwords:vis.some(x=>x.id === 'custom') ? 'yes' : 'no'});
+    if(GEO) track('round_place', GEO);
+  }
 }
 function aliveList(){ const R = S.round, a = []; for(let i=0;i<R.n;i++) if(R.alive[i]) a.push(i); return a; }
 function makeOrder(){
@@ -140,6 +159,7 @@ function nextOut(){
     const q = R.queue.shift(); if(!R.alive[q.i]) continue;
     R.alive[q.i] = false; R.out = q.i; R.why = q.why; R.guess = null; R.picked = null;
     R.log.push({i:q.i, why:q.why});
+    track('player_out', {role:ROLE[R.roles[q.i]].label, cause:q.why});
     if(R.log.length === 1) R.firstOut = q.i;
     if(sp.duel && !R.duelDone && sp.duel.includes(q.i)) R.duelDone = {loser:q.i, winner:partner(sp.duel, q.i)};
     if(sp.lovers && sp.lovers.includes(q.i)){
@@ -176,7 +196,8 @@ function finish(w){
   }
   gains.forEach((g,i)=>{ S.players[i].score += g; S.players[i].played++; });
   R.winner = w; R.gains = gains; R.notes = notes; R.queue = []; S.rounds++; S.screen = 'end';
-  track('round_finished', {winner:w, players:R.n, level:S.level});
+  track('round_finished', {winner:w, minutes:R.t0 ? Math.max(0, Math.round((Date.now() - R.t0) / 60000)) : -1});
+  track('round_in_sitting', {number:sittingRound()});
 }
 const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g,'');
 function lev(a,b){
@@ -527,8 +548,15 @@ const A = {
   },
   cwdel(el){ S.custom.splice(+el.dataset.i, 1); S.cats = S.cats.filter(id=>id !== 'custom' || S.custom.length); fixCats(); },
   resetwords(){ S.used = []; S.lastCat = null; flash = 'words'; },
-  start(){ startRound(); },
-  reshuffle(){ if(armed !== 'reshuffle'){ armed = 'reshuffle'; return true; } startRound(); },
+  start(){ startRound('start'); },
+  reshuffle(){
+    if(armed !== 'reshuffle'){ armed = 'reshuffle'; return true; }
+    const R = S.round, from = S.screen; let word = null;
+    /* the only word ever reported is a built-in pack word that a player marked as unknown, never a typed one */
+    if(from === 'word' && R.cat !== 'custom'){ const r = R.roles[curIdx()]; if(r !== 'w') word = (r === 'c' ? R.civ : R.imp)[0]; }
+    track('reshuffle', word ? {from, word} : {from});
+    startRound('reshuffle');
+  },
   showword(){ S.screen = 'word'; },
   hide(){
     const R = S.round;
@@ -537,27 +565,27 @@ const A = {
     if(R.dealIdx >= R.n){ makeOrder(); S.screen = 'talk'; } else S.screen = 'cover';
   },
   totalk(){ S.round.picked = null; S.screen = 'talk'; },
-  forgot(){ S.round.picked = null; S.screen = 'peekpick'; },
+  forgot(){ S.round.picked = null; S.screen = 'peekpick'; track('forgot_word'); },
   peek(el){ const R = S.round; R.mode = 'peek'; R.showIdx = +el.dataset.i; S.screen = 'cover'; },
   pick(el){ const R = S.round, i = +el.dataset.i; if(!R.alive[i]) return; R.picked = i; S.screen = 'vote'; },
   elim(){
     const R = S.round; if(R.picked === null || !R.alive[R.picked]) return;
     R.queue = [{i:R.picked, why:'vote'}]; nextOut();
   },
-  skipguess(){ S.round.guess = {text:'', ok:false}; S.screen = 'reveal'; },
+  skipguess(){ S.round.guess = {text:'', ok:false}; S.screen = 'reveal'; track('mrwhite_guess', {result:'skipped'}); },
   cont(){ afterReveal(); },
   revpick(el){ const R = S.round, i = +el.dataset.i; if(R.alive[i]) R.picked = i; },
   revgo(){ const R = S.round; if(R.picked === null || !R.alive[R.picked]) return; R.queue.push({i:R.picked, why:'revenge'}); nextOut(); },
   revskip(){ nextOut(); },
-  next(){ startRound(); },
+  next(){ startRound('next'); },
   setup(){ S.round = null; S.screen = 'setup'; },
-  scores(){ S.back = S.screen; S.screen = 'scores'; },
+  scores(){ S.back = S.screen; S.screen = 'scores'; track('scoreboard_opened'); },
   back(){ S.screen = S.round && S.back && S.back !== 'scores' && VIEWS[S.back] ? S.back : 'setup'; },
   reset(){ if(armed !== 'reset'){ armed = 'reset'; return true; } S.players.forEach(p=>{ p.score = 0; p.played = 0; }); S.rounds = 0; },
-  stop(){ if(armed !== 'stop'){ armed = 'stop'; return true; } S.round = null; S.screen = 'setup'; },
+  stop(){ if(armed !== 'stop'){ armed = 'stop'; return true; } S.round = null; S.screen = 'setup'; track('round_stopped'); },
   newgame(){ S.prev = S.screen; S.screen = 'newgame'; },
-  ngkeep(){ S.round = null; S.screen = 'setup'; },
-  ngreset(){ S.players.forEach(p=>{ p.score = 0; p.played = 0; }); S.rounds = 0; S.round = null; S.screen = 'setup'; },
+  ngkeep(){ S.round = null; S.screen = 'setup'; track('new_game', {scores:'kept'}); },
+  ngreset(){ S.players.forEach(p=>{ p.score = 0; p.played = 0; }); S.rounds = 0; S.round = null; S.screen = 'setup'; track('new_game', {scores:'reset'}); },
   ngcancel(){ S.screen = S.round && S.prev && VIEWS[S.prev] && S.prev !== 'newgame' ? S.prev : 'setup'; }
 };
 document.addEventListener('click', e=>{
@@ -586,12 +614,13 @@ document.addEventListener('submit', e=>{
     const text = document.getElementById('guess').value.trim();
     if(!text) return;
     R.guess = {text, ok:matches(text, R.civ, R.imp)};
+    track('mrwhite_guess', {result:R.guess.ok ? 'right' : 'wrong'});
     if(R.guess.ok) finish('white'); else S.screen = 'reveal';
   } else if(kind === 'custom'){
     const a = document.getElementById('cw-a').value.trim().replace(/\s+/g,' '), b = document.getElementById('cw-b').value.trim().replace(/\s+/g,' ');
     const has = S.custom.some(p=>(norm(p[0]) === norm(a) && norm(p[1]) === norm(b)) || (norm(p[0]) === norm(b) && norm(p[1]) === norm(a)));
     if(!norm(a) || !norm(b) || norm(a) === norm(b) || has || S.custom.length >= 200) flash = 'cwbad';
-    else { S.custom.push([a, b]); if(!S.cats.includes('custom')) S.cats.push('custom'); if(!S.seen.includes('custom')) S.seen.push('custom'); }
+    else { S.custom.push([a, b]); if(!S.cats.includes('custom')) S.cats.push('custom'); if(!S.seen.includes('custom')) S.seen.push('custom'); track('own_words_added', {total:S.custom.length}); }
     ui.open['d-cw'] = true;
   } else return;
   armed = null; save(); render();
@@ -600,7 +629,7 @@ document.addEventListener('submit', e=>{
 
 function boot(d){
   if(!adopt(d)) load();
-  normalize(); render(); lastChange = 0;
+  normalize(); render(); lastChange = 0; findPlace();
 }
 try{ window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(()=>S); }catch(e){}
 if(window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot);
