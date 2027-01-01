@@ -207,6 +207,8 @@ function nm(i){
   return dup ? t + ' (' + (dup + 1) + ')' : t;
 }
 const pick = a => a[Math.floor(Math.random() * a.length)];
+/* anonymous usage counts on the hosted site; does nothing anywhere else and never sends names or words */
+function track(name, data){ try{ if(typeof window.va === 'function') window.va('event', {name, data}); }catch(e){} }
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
@@ -291,6 +293,7 @@ function startRound(){
   S.round = {n, roles, civ:w.civ, imp:w.imp, alive:Array(n).fill(true), dealIdx:0, mode:'deal', showIdx:0, order:[], picked:null, out:null, why:null, guess:null,
     sp, memeNow:null, queue:[], log:[], firstOut:null, duelDone:null, revengeUsed:false, winner:null, gains:[], notes:[], guesser:null};
   S.screen = 'cover';
+  track('round_dealt', {players:n, level:S.level, imposters:c.imp, mrwhite:c.white, specials:SPECIALS.filter(s=>on[s[0]]).length});
 }
 function aliveList(){ const R = S.round, a = []; for(let i=0;i<R.n;i++) if(R.alive[i]) a.push(i); return a; }
 function makeOrder(){
@@ -349,6 +352,7 @@ function finish(w){
   }
   gains.forEach((g,i)=>{ S.players[i].score += g; S.players[i].played++; });
   R.winner = w; R.gains = gains; R.notes = notes; R.queue = []; S.rounds++; S.screen = 'end';
+  track('round_finished', {winner:w, players:R.n, level:S.level});
 }
 const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g,'');
 function lev(a,b){

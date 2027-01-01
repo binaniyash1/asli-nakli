@@ -609,13 +609,13 @@ Dhoop ~ Sunshine | Sunlight / Chhaon ~ Shade | Chhaya
 Kohra ~ Fog / Dhuaan ~ Smoke
 Os ~ Dew / Ole ~ Hail
 Baadh ~ Flood / Sookha ~ Drought
-Bhookamp ~ Earthquake / Tsunami
+Earthquake | Bhookamp / Tsunami
 Aandhi ~ Dust Storm / Cyclone | Chakravat
 Monsoon | Barsaat / Basant ~ Spring
-Patjhad ~ Autumn / Sawan ~ Rainy Month
+Autumn | Patjhad / Sawan ~ Rainy Month
 Purnima ~ Full Moon / Amavasya ~ New Moon
 Surya Grahan ~ Solar Eclipse / Chandra Grahan ~ Lunar Eclipse
-Sooryoday ~ Sunrise | Suryoday / Sooryast ~ Sunset | Suryast
+Sunrise | Sooryoday | Suryoday / Sunset | Sooryast | Suryast
 Dopahar ~ Afternoon / Aadhi Raat ~ Midnight
 Mangal Grah ~ Mars / Shani Grah ~ Saturn
 Dhruv Tara ~ Pole Star / Tootta Tara ~ Shooting Star
@@ -641,9 +641,9 @@ Friday | Shukravaar / Saturday | Shanivaar
 January / December
 Uttar ~ North / Dakshin ~ South
 Purab ~ East / Paschim ~ West
-Dharti ~ Earth / Brahmand ~ Universe
+Dharti ~ Earth / Universe | Brahmand
 Oxygen / Carbon Dioxide | CO2
-Pradushan ~ Pollution / Kachra ~ Garbage
+Pollution | Pradushan / Kachra ~ Garbage
 """)},
  {"id": "brand", "name": "Brands aur Apps", "en": "Brands and apps", "pairs": [], "hard": P("""
 Zomato / Swiggy
@@ -782,7 +782,9 @@ head = f"""<meta name="description" content="{DESC}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Asli Nakli">"""
-body = """<script>
+body = """<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script>
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){ window.addEventListener('load', ()=>{ navigator.serviceWorker.register('/sw.js').catch(()=>{}); }); }
 </script>"""
 
